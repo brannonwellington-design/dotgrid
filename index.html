@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Listen Labs / Interactive Grid</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --content-primary: #120F08;
+    --content-secondary: #6B6861;
+    --content-disabled: #B6B4AF;
+    --content-brand: #0021CC;
+    --surface-highlight: #FBF9F4;
+    --surface-primary: #F9F4EB;
+    --surface-secondary: #EEE8DD;
+    --surface-tertiary: #E2DCCF;
+
+    --dataviz-cat-1: #E69F00;
+    --dataviz-cat-2: #56B4E9;
+    --dataviz-cat-3: #009E73;
+    --dataviz-cat-4: #F0E442;
+    --dataviz-cat-5: #0072B2;
+    --dataviz-cat-6: #D55E00;
+    --dataviz-cat-7: #CC79A7;
+    --dataviz-cat-8: #000000;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --content-primary: #F9F4EB;
+      --content-secondary: #9E9B94;
+      --content-disabled: #504E49;
+      --content-brand: #3354FF;
+      --surface-highlight: #080603;
+      --surface-primary: #130F06;
+      --surface-secondary: #201C13;
+      --surface-tertiary: #30291D;
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    background: var(--surface-primary);
+    color: var(--content-primary);
+    font-family: 'Inter', sans-serif;
+    font-weight: 400;
+  }
+
+  .header {
+    position: absolute;
+    top: 24px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 12px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .header .label { color: var(--content-secondary); }
+  .header .title { color: var(--content-primary); }
+
+  #stage {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+
+  .panel {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface-highlight);
+    border: 1px solid var(--surface-tertiary);
+    border-radius: 12px;
+    padding: 16px 20px;
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    z-index: 20;
+    font-size: 12px;
+    color: var(--content-primary);
+    max-width: calc(100vw - 48px);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .control {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 140px;
+  }
+
+  .control-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .control-label {
+    color: var(--content-secondary);
+    font-size: 12px;
+  }
+
+  .control-value {
+    color: var(--content-primary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    min-width: 32px;
+    text-align: right;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 2px;
+    background: var(--surface-tertiary);
+    border-radius: 2px;
+    outline: none;
+    margin: 0;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--content-primary);
+    cursor: pointer;
+    border: none;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--content-primary);
+    cursor: pointer;
+    border: none;
+  }
+
+  .mode-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mode-buttons {
+    display: flex;
+    gap: 4px;
+    background: var(--surface-secondary);
+    padding: 2px;
+    border-radius: 8px;
+  }
+  .mode-btn {
+    appearance: none;
+    background: transparent;
+    border: none;
+    color: var(--content-secondary);
+    font-family: inherit;
+    font-weight: 400;
+    font-size: 12px;
+    padding: 4px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    height: 20px;
+    line-height: 12px;
+  }
+  .mode-btn[aria-pressed="true"] {
+    background: var(--surface-highlight);
+    color: var(--content-primary);
+  }
+
+  .reset-btn {
+    appearance: none;
+    background: transparent;
+    border: 1px solid var(--surface-tertiary);
+    color: var(--content-primary);
+    font-family: inherit;
+    font-weight: 400;
+    font-size: 12px;
+    padding: 0 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    height: 24px;
+    align-self: flex-end;
+  }
+  .reset-btn:hover {
+    background: var(--surface-secondary);
+  }
+</style>
+</head>
+<body>
+  <div class="header">
+    <span class="label">Listen Labs /</span>
+    <span class="title"> Interactive Grid</span>
+  </div>
+
+  <canvas id="stage"></canvas>
+
+  <div class="panel" id="panel">
+    <div class="control">
+      <div class="control-row">
+        <span class="control-label">Tiles per side</span>
+        <span class="control-value" id="tilesValue">16</span>
+      </div>
+      <input type="range" id="tiles" min="2" max="60" step="1" value="16" />
+    </div>
+
+    <div class="control">
+      <div class="control-row">
+        <span class="control-label">Min size</span>
+        <span class="control-value" id="minSizeValue">20%</span>
+      </div>
+      <input type="range" id="minSize" min="0" max="100" step="1" value="20" />
+    </div>
+
+    <div class="control">
+      <div class="control-row">
+        <span class="control-label">Falloff radius</span>
+        <span class="control-value" id="falloffValue">3.0</span>
+      </div>
+      <input type="range" id="falloff" min="0.5" max="12" step="0.1" value="3" />
+    </div>
+
+    <div class="mode-group">
+      <span class="control-label">Color mode</span>
+      <div class="mode-buttons" role="group">
+        <button class="mode-btn" id="modeRandom" aria-pressed="true">Random</button>
+        <button class="mode-btn" id="modeUnified" aria-pressed="false">Unified</button>
+      </div>
+    </div>
+
+    <button class="reset-btn" id="reset">Reset colors</button>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+
+  const OKABE_ITO = [
+    '#E69F00', '#56B4E9', '#009E73', '#F0E442',
+    '#0072B2', '#D55E00', '#CC79A7', '#000000'
+  ];
+
+  const state = {
+    tilesPerSide: 16,
+    minPercent: 0.20,
+    falloffTiles: 3.0,
+    mode: 'random',
+    dpr: window.devicePixelRatio || 1,
+    width: 0,
+    height: 0,
+    gridSize: 0,
+    tileSize: 0,
+    originX: 0,
+    originY: 0,
+    cursor: { x: -1e6, y: -1e6, active: false },
+    tiles: [],
+  };
+
+  function buildTiles() {
+    state.tiles = [];
+    const start = state.mode === 'unified' ? 0 : null;
+    for (let i = 0; i < state.tilesPerSide * state.tilesPerSide; i++) {
+      state.tiles.push({
+        colorIndex: start !== null ? start : Math.floor(Math.random() * OKABE_ITO.length),
+        prevT: 0,
+      });
+    }
+  }
+
+  function resize() {
+    state.dpr = window.devicePixelRatio || 1;
+    state.width = window.innerWidth;
+    state.height = window.innerHeight;
+    canvas.width = Math.floor(state.width * state.dpr);
+    canvas.height = Math.floor(state.height * state.dpr);
+    canvas.style.width = state.width + 'px';
+    canvas.style.height = state.height + 'px';
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
+    const headerReserve = 64;
+    const panelEl = document.getElementById('panel');
+    const panelReserve = (panelEl ? panelEl.getBoundingClientRect().height : 80) + 48;
+    const availW = state.width - 48;
+    const availH = state.height - headerReserve - panelReserve;
+    state.gridSize = Math.max(80, Math.min(availW, availH));
+    state.tileSize = state.gridSize / state.tilesPerSide;
+    state.originX = (state.width - state.gridSize) / 2;
+    state.originY = headerReserve + (availH - state.gridSize) / 2;
+  }
+
+  function smoothstep(edge0, edge1, x) {
+    const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, state.width, state.height);
+
+    const N = state.tilesPerSide;
+    const tile = state.tileSize;
+    const ox = state.originX;
+    const oy = state.originY;
+    const minP = state.minPercent;
+    const falloffPx = Math.max(1, state.falloffTiles * tile);
+    const cx = state.cursor.x;
+    const cy = state.cursor.y;
+    const cursorActive = state.cursor.active;
+
+    for (let row = 0; row < N; row++) {
+      for (let col = 0; col < N; col++) {
+        const tileCenterX = ox + (col + 0.5) * tile;
+        const tileCenterY = oy + (row + 0.5) * tile;
+
+        let t;
+        if (!cursorActive) {
+          t = 0;
+        } else {
+          const dx = cx - tileCenterX;
+          const dy = cy - tileCenterY;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist <= tile * 0.5) {
+            t = 1;
+          } else {
+            t = 1 - smoothstep(tile * 0.5, falloffPx, dist);
+          }
+        }
+
+        const percent = minP + (1 - minP) * t;
+        const idx = row * N + col;
+        const tileState = state.tiles[idx];
+
+        if (state.mode === 'unified') {
+          if (tileState.prevT < 0.5 && t >= 0.5) {
+            tileState.colorIndex = (tileState.colorIndex + 1) % OKABE_ITO.length;
+          }
+        }
+        tileState.prevT = t;
+
+        const radius = (tile * percent) / 2;
+        ctx.beginPath();
+        ctx.fillStyle = OKABE_ITO[tileState.colorIndex];
+        ctx.arc(tileCenterX, tileCenterY, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    state.cursor.x = e.clientX;
+    state.cursor.y = e.clientY;
+    state.cursor.active = true;
+  });
+  document.addEventListener('mouseleave', () => {
+    state.cursor.active = false;
+  });
+
+  const tilesInput = document.getElementById('tiles');
+  const tilesValue = document.getElementById('tilesValue');
+  const minSizeInput = document.getElementById('minSize');
+  const minSizeValue = document.getElementById('minSizeValue');
+  const falloffInput = document.getElementById('falloff');
+  const falloffValue = document.getElementById('falloffValue');
+  const modeRandom = document.getElementById('modeRandom');
+  const modeUnified = document.getElementById('modeUnified');
+  const resetBtn = document.getElementById('reset');
+
+  tilesInput.addEventListener('input', () => {
+    state.tilesPerSide = parseInt(tilesInput.value, 10);
+    tilesValue.textContent = state.tilesPerSide;
+    buildTiles();
+    resize();
+  });
+  minSizeInput.addEventListener('input', () => {
+    state.minPercent = parseInt(minSizeInput.value, 10) / 100;
+    minSizeValue.textContent = minSizeInput.value + '%';
+  });
+  falloffInput.addEventListener('input', () => {
+    state.falloffTiles = parseFloat(falloffInput.value);
+    falloffValue.textContent = state.falloffTiles.toFixed(1);
+  });
+
+  function setMode(mode) {
+    state.mode = mode;
+    modeRandom.setAttribute('aria-pressed', String(mode === 'random'));
+    modeUnified.setAttribute('aria-pressed', String(mode === 'unified'));
+    buildTiles();
+  }
+  modeRandom.addEventListener('click', () => setMode('random'));
+  modeUnified.addEventListener('click', () => setMode('unified'));
+  resetBtn.addEventListener('click', () => buildTiles());
+
+  window.addEventListener('resize', resize);
+
+  buildTiles();
+  resize();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
