@@ -29,7 +29,7 @@
   }
 
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --content-primary: #F9F4EB;
       --content-secondary: #9E9B94;
       --content-disabled: #504E49;
@@ -39,6 +39,17 @@
       --surface-secondary: #201C13;
       --surface-tertiary: #30291D;
     }
+  }
+
+  :root[data-theme="dark"] {
+    --content-primary: #F9F4EB;
+    --content-secondary: #9E9B94;
+    --content-disabled: #504E49;
+    --content-brand: #3354FF;
+    --surface-highlight: #080603;
+    --surface-primary: #130F06;
+    --surface-secondary: #201C13;
+    --surface-tertiary: #30291D;
   }
 
   * { box-sizing: border-box; }
@@ -219,7 +230,7 @@
 
     <div class="control">
       <div class="control-row">
-        <span class="control-label">Min size</span>
+        <span class="control-label">Resting size</span>
         <span class="control-value" id="minSizeValue">20%</span>
       </div>
       <input type="range" id="minSize" min="0" max="100" step="1" value="20" />
@@ -233,11 +244,28 @@
       <input type="range" id="falloff" min="0.5" max="12" step="0.1" value="3" />
     </div>
 
+    <div class="control">
+      <div class="control-row">
+        <span class="control-label">Persistence</span>
+        <span class="control-value" id="persistenceValue">0.6s</span>
+      </div>
+      <input type="range" id="persistence" min="0" max="3000" step="50" value="600" />
+    </div>
+
     <div class="mode-group">
       <span class="control-label">Color mode</span>
       <div class="mode-buttons" role="group">
         <button class="mode-btn" id="modeRandom" aria-pressed="true">Random</button>
         <button class="mode-btn" id="modeUnified" aria-pressed="false">Unified</button>
+      </div>
+    </div>
+
+    <div class="mode-group">
+      <span class="control-label">Theme</span>
+      <div class="mode-buttons" role="group">
+        <button class="mode-btn" id="themeAuto" aria-pressed="true">Auto</button>
+        <button class="mode-btn" id="themeLight" aria-pressed="false">Light</button>
+        <button class="mode-btn" id="themeDark" aria-pressed="false">Dark</button>
       </div>
     </div>
 
@@ -258,6 +286,7 @@
     tilesPerSide: 16,
     minPercent: 0.20,
     falloffTiles: 3.0,
+    persistenceMs: 600,
     mode: 'random',
     dpr: window.devicePixelRatio || 1,
     width: 0,
@@ -268,6 +297,7 @@
     originY: 0,
     cursor: { x: -1e6, y: -1e6, active: false },
     tiles: [],
+    lastFrame: 0,
   };
 
   function buildTiles() {
@@ -276,6 +306,7 @@
     for (let i = 0; i < state.tilesPerSide * state.tilesPerSide; i++) {
       state.tiles.push({
         colorIndex: start !== null ? start : Math.floor(Math.random() * OKABE_ITO.length),
+        displayedT: 0,
         prevT: 0,
       });
     }
@@ -307,7 +338,10 @@
     return t * t * (3 - 2 * t);
   }
 
-  function draw() {
+  function draw(now) {
+    const dt = state.lastFrame ? Math.min(100, now - state.lastFrame) : 16;
+    state.lastFrame = now;
+
     ctx.clearRect(0, 0, state.width, state.height);
 
     const N = state.tilesPerSide;
@@ -319,37 +353,46 @@
     const cx = state.cursor.x;
     const cy = state.cursor.y;
     const cursorActive = state.cursor.active;
+    const decayStep = state.persistenceMs > 0 ? dt / state.persistenceMs : 1;
 
     for (let row = 0; row < N; row++) {
       for (let col = 0; col < N; col++) {
         const tileCenterX = ox + (col + 0.5) * tile;
         const tileCenterY = oy + (row + 0.5) * tile;
 
-        let t;
+        let influenceT;
         if (!cursorActive) {
-          t = 0;
+          influenceT = 0;
         } else {
           const dx = cx - tileCenterX;
           const dy = cy - tileCenterY;
           const dist = Math.sqrt(dx * dx + dy * dy);
           if (dist <= tile * 0.5) {
-            t = 1;
+            influenceT = 1;
           } else {
-            t = 1 - smoothstep(tile * 0.5, falloffPx, dist);
+            influenceT = 1 - smoothstep(tile * 0.5, falloffPx, dist);
           }
         }
 
-        const percent = minP + (1 - minP) * t;
         const idx = row * N + col;
         const tileState = state.tiles[idx];
+        const prev = tileState.displayedT;
+        let next;
+        if (influenceT >= prev) {
+          next = influenceT;
+        } else {
+          next = Math.max(influenceT, prev - decayStep);
+        }
+        tileState.displayedT = next;
 
         if (state.mode === 'unified') {
-          if (tileState.prevT < 0.5 && t >= 0.5) {
+          if (tileState.prevT < 0.5 && next >= 0.5) {
             tileState.colorIndex = (tileState.colorIndex + 1) % OKABE_ITO.length;
           }
         }
-        tileState.prevT = t;
+        tileState.prevT = next;
 
+        const percent = minP + (1 - minP) * next;
         const radius = (tile * percent) / 2;
         ctx.beginPath();
         ctx.fillStyle = OKABE_ITO[tileState.colorIndex];
@@ -376,8 +419,13 @@
   const minSizeValue = document.getElementById('minSizeValue');
   const falloffInput = document.getElementById('falloff');
   const falloffValue = document.getElementById('falloffValue');
+  const persistenceInput = document.getElementById('persistence');
+  const persistenceValue = document.getElementById('persistenceValue');
   const modeRandom = document.getElementById('modeRandom');
   const modeUnified = document.getElementById('modeUnified');
+  const themeAuto = document.getElementById('themeAuto');
+  const themeLight = document.getElementById('themeLight');
+  const themeDark = document.getElementById('themeDark');
   const resetBtn = document.getElementById('reset');
 
   tilesInput.addEventListener('input', () => {
@@ -394,6 +442,10 @@
     state.falloffTiles = parseFloat(falloffInput.value);
     falloffValue.textContent = state.falloffTiles.toFixed(1);
   });
+  persistenceInput.addEventListener('input', () => {
+    state.persistenceMs = parseInt(persistenceInput.value, 10);
+    persistenceValue.textContent = (state.persistenceMs / 1000).toFixed(1) + 's';
+  });
 
   function setMode(mode) {
     state.mode = mode;
@@ -403,6 +455,21 @@
   }
   modeRandom.addEventListener('click', () => setMode('random'));
   modeUnified.addEventListener('click', () => setMode('unified'));
+
+  function setTheme(theme) {
+    if (theme === 'auto') {
+      document.documentElement.removeAttribute('data-theme');
+    } else {
+      document.documentElement.setAttribute('data-theme', theme);
+    }
+    themeAuto.setAttribute('aria-pressed', String(theme === 'auto'));
+    themeLight.setAttribute('aria-pressed', String(theme === 'light'));
+    themeDark.setAttribute('aria-pressed', String(theme === 'dark'));
+  }
+  themeAuto.addEventListener('click', () => setTheme('auto'));
+  themeLight.addEventListener('click', () => setTheme('light'));
+  themeDark.addEventListener('click', () => setTheme('dark'));
+
   resetBtn.addEventListener('click', () => buildTiles());
 
   window.addEventListener('resize', resize);
